@@ -128,7 +128,9 @@ export default function AboutScreen({ onBack }: Props) {
                     ? '未登录，无法检查更新'
                     : check.reason === 'no-release'
                       ? '服务端暂无发布信息'
-                      : '网络不可用，稍后再试'}
+                      : check.reason === 'unsupported-platform'
+                        ? 'iOS 版本暂不支持应用内更新'
+                        : '网络不可用，稍后再试'}
                 </Text>
               )}
               {check.status === 'available' && available && (

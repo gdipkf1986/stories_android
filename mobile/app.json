@@ -7,7 +7,14 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "io.johuh.stories",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "zhihu",
+          "bilibili"
+        ]
+      }
     },
     "android": {
       "package": "io.johuh.stories",

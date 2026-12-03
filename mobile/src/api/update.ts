@@ -2,6 +2,7 @@ import * as Application from 'expo-application';
 import { File, Paths } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
+import { Platform } from 'react-native';
 import { API_BASE, LAN_API_BASE } from './config';
 import { getToken } from './auth';
 
@@ -35,7 +36,10 @@ export type UpdatePhase =
 export type UpdateCheckResult =
   | { status: 'up-to-date'; installedVersion: string; installedCode: number }
   | { status: 'available'; info: UpdateInfo; installedVersion: string; installedCode: number }
-  | { status: 'unavailable'; reason: 'not-logged-in' | 'network' | 'no-release' };
+  | {
+      status: 'unavailable';
+      reason: 'not-logged-in' | 'network' | 'no-release' | 'unsupported-platform';
+    };
 
 const LAN_PROBE_CACHE_MS = 30_000;
 let preferredUpdateBase = API_BASE;
@@ -76,6 +80,12 @@ export async function resolveUpdateBase(): Promise<string> {
 
 /** 查询远端最新版本，区分四种结果；fetchUpdateInfo 是它的静默折叠版 */
 export async function checkUpdate(): Promise<UpdateCheckResult> {
+  // 应用内更新是 Android 专属（下载 APK → 系统安装器）。不拦的话 latest.json 里的 Android
+  // versionCode 会和 iOS 的 buildNumber（同为 CI run number）硬比，误报「有新版本」后白下一个
+  // 装不上的 APK，点安装时调 IntentLauncher 直接抛错。
+  if (Platform.OS !== 'android') {
+    return { status: 'unavailable', reason: 'unsupported-platform' };
+  }
   const installedVersion = String(Application.nativeApplicationVersion ?? 'dev');
   const installed = Number(Application.nativeBuildVersion ?? '0');
   try {
