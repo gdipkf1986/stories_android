@@ -8,10 +8,10 @@
 ~/stories/
 ├── scraper/          # 后端核心：知乎/B站抓取、AI 打标、画像引擎（profile-engine）、排序器（ranker）、定时调度
 ├── deploy/           # nginx（JWT 认证）+ 行为上报/画像 API（api.mjs / start-api.sh）
-├── public/data/      # 时间线 JSON、recommendations.json、APK 更新发布目录（public/data/app/）
+├── public/data/      # 时间线 JSON、recommendations.json（public/data/app/ 是旧 APK 分发目录，已停用）
 ├── scripts/          # sync-zhihu / sync-bilibili（抓取产物 → public/data）
 ├── web/              # web UI —— 已冻结，只做浏览器兜底入口（Vite/React）
-├── mobile/           # 主力前端：Expo/RN Android App（CI 自动打包 APK）
+├── mobile/           # 主力前端：Expo/RN App，主力平台 iOS（推 main 自动打未签名 ipa；Android 已停用）
 └── docs/design.md
 ```
 
@@ -28,7 +28,7 @@
 
 ## 主力前端是 mobile/（重要）
 
-**95% 以上的使用发生在 Android APK（`mobile/`，Expo/RN）上，web UI 基本不再使用。** 因此：
+**95% 以上的使用发生在 mobile App（`mobile/`，Expo/RN，iOS）上，web UI 基本不再使用。** 因此：
 
 1. **所有新功能一律做在 `mobile/`**，不要再给 web UI 加功能；web 只在致命 bug 影响兜底可用时才修。
 2. 两个前端不共享代码：`mobile/src/api/normalize.ts`、`mobile/src/types.ts`、`mobile/src/api/feedback.ts` 等是从 web 端**手工移植的镜像副本**。凡改动后端契约——
@@ -38,14 +38,14 @@
    - `/api/likes` 的请求/返回结构（收藏同步，`scraper/like-store.mjs`，永不轮转）
    - `scraper/ranker.mjs` 生成的 recommendations.json 结构
 
-   **必须同步检查并更新 `mobile/src/` 里的对应镜像文件**，否则 APK 会静默丢数据（多字段无害，少字段/改字段会）。
-3. web 端保留可构建（`npm run build`），作为没装 APK 时的浏览器入口即可，不作为功能对齐目标。
-4. APK 的构建、版本发布、更新分发流程见 **`mobile/AGENTS.md`**（GitHub Actions 打包 → 拉取 artifact → `mobile/scripts/publish-apk.sh` 发布到本仓库 `public/data/app/`）。
+   **必须同步检查并更新 `mobile/src/` 里的对应镜像文件**，否则 App 会静默丢数据（多字段无害，少字段/改字段会）。
+3. web 端保留可构建（`npm run build`），作为没装 App 时的浏览器入口即可，不作为功能对齐目标。
+4. App 的构建与安装流程见 **`mobile/AGENTS.md`**（推 main → GitHub Actions 自动打 iOS ipa 挂 Release → 下载 → 本地重签装真机）。Android 的构建与应用内更新分发（`public/data/app/latest.json`、`publish-apk.sh`）已随 Android 停用。
 
-## 后端改动注意事项（与 APK 相关）
+## 后端改动注意事项（与 App 相关）
 
-- `/api/events` 由 nginx JWT 层保护：web 靠 cookie（`jovijwt`），APK 靠 `Authorization: Bearer`，两边都要能通，改认证逻辑时两条路径都要验证。
-- 画像/排序是定时批处理（scheduler 每 15 分钟一轮），前端（尤其 APK）读到的 recommendations.json 有最多一轮的延迟，属正常现象。
+- `/api/events` 由 nginx JWT 层保护：web 靠 cookie（`jovijwt`），App 靠 `Authorization: Bearer`，两边都要能通，改认证逻辑时两条路径都要验证。
+- 画像/排序是定时批处理（scheduler 每 15 分钟一轮），前端（尤其 App）读到的 recommendations.json 有最多一轮的延迟，属正常现象。
 - 删除或重命名 `public/data/` 下任何 JSON 前，先确认 `mobile/src/api/sources.ts` 的 SOURCES 注册表不再引用。
 - 生产容器 `stories-nginx` 的 bind mount 指向 `web/dist` 与 `public/data`；移动这两个目录后必须重建容器。
 

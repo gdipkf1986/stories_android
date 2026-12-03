@@ -1,9 +1,12 @@
 # 项目定位：stories 的主力前端
 
-本仓库（Expo/RN APK）是 stories 项目的**主力前端，95%+ 的使用都在这里**；`~/stories` 里的
+本仓库（Expo/RN App）是 stories 项目的**主力前端，95%+ 的使用都在这里**；`~/stories` 里的
 web UI 已冻结，只做浏览器兜底。新功能一律做在本仓库。注意：
 
-- `~/stories` 是后端（抓取/调度/API/认证/APK 分发），两端约定详见 `~/stories/AGENTS.md`
+- **主力平台是 iOS**（2026-12-04 起）：Android 不再构建、不再分发（`build-apk.yml` 已删）。
+  Android 代码仍留在仓库里（`src/api/update.ts`、`modules/share-receiver`、`plugins/`、
+  `zhihu-app.ts` 的 android 分支），不要删也不要再给 Android 加功能；iOS 约束见下文「iOS 构建」
+- `~/stories` 是后端（抓取/调度/API/认证），两端约定详见 `~/stories/AGENTS.md`
 - `src/api/normalize.ts`、`src/types.ts`、`src/api/feedback.ts`、`src/api/recommendations.ts`
   等是从 web 端移植的**镜像副本**（不共享代码）：后端改了 `/data/*.json` 结构、
   事件语义（kind/权重）或 `/api/profile`、`recommendations.json` 结构时，必须同步更新这里的对应文件
@@ -16,56 +19,71 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 
 # ⚠️ 推送前必须向用户确认（构建有成本）
 
-推送到远程 main 会自动触发 GitHub Actions APK 构建，**每次构建都有成本，不要擅自触发**。
-因此：
+推送到远程 main 会自动触发 GitHub Actions iOS 构建（Mac runner 25–40 分钟；公开仓库免费，但
+**不要擅自触发**）。因此：
 
-- **任何会触发构建的 push（推 main、推 tag）之前，必须先向用户确认**，得到明确同意后再推。
+- **任何会触发构建的 push（推 main、推 `v*` tag）之前，必须先向用户确认**，得到明确同意后再推。
 - 纯本地工作不受限：改代码、`tsc` 检查、本地 commit 随便做，攒到用户确认后一起推。
-- 用户明确要求「提交并推送 / 发布新 APK」时视为已确认，不必再问一遍。
+- 用户明确要求「提交并推送 / 发布新版」时视为已确认，不必再问一遍。
 
 # 版本管理（全自动，不要手动 bump）
 
-版本号由 CI 在 **build 成功之后**自动流转，人不再手动改 `app.json`：
+版本号由 CI 在 **build 成功之后**自动流转，人不再手动改 `app.json`（原 APK 流程原样搬到 iOS）：
 
 1. 开发者把功能代码 push 到 main（**不动版本号**；push 前先 `git pull --rebase`，
    main 上可能有 CI bot 的版本 bump commit；**push 会触发构建，先按上面「推送前必须
    向用户确认」拿到同意**）
-2. Actions 构建：`versionCode` 在构建时注入 = CI run number（每次构建必增，可覆盖安装）；
-   `versionName` 用 app.json 里当时的 `expo.version`
+2. Actions 构建：`ios.buildNumber`（`CFBundleVersion`）在构建时注入 = iOS workflow 的
+   run number；显示版本号用 app.json 里当时的 `expo.version`
 3. build 成功后 CI 自动：
-   - 打 tag **`v{version}-r{run_number}`**（与 artifact 文件名对齐）并推送；
-     tag push 会再触发一次构建，把 APK 挂到对应的 GitHub Release
-   - bump `app.json` 的 patch 版本（如 1.5.0 → 1.5.1）commit 回 main
+   - 打 tag **`v{version}-r{run_number}`**（与 ipa 文件名对齐）并推送，同时把本 run 的 ipa
+     挂到对应的 GitHub Release（GITHUB_TOKEN 推的 tag 不会再触发构建，所以挂载在本 run 内完成）
+   - bump `app.json` 的 patch 版本（如 1.5.35 → 1.5.36）commit 回 main
      （commit message 带 `[skip ci]` 防循环构建）
 4. 所以下一次构建天然带新版本号，永不重版；若 Tag & bump 步骤失败（构建期间恰有
    并发推送 rebase 冲突等），artifact 已上传不受影响，本地重跑 `workflow_dispatch` 即可
 
-# APK 构建产物拉取
+# Android 已停用（2026-12-04）
 
-每次推送到远程 GitHub 会自动触发 APK 的 Build（GitHub Actions，约 10 分钟；**推送本身必须先经
-用户确认，见上文「⚠️ 推送前必须向用户确认」**）：确认推送后，拉取/发布由常驻 systemd timer 自动
-完成，不再创建一次性 sleep 延时任务。`stories-apk-release.timer` 每 10 分钟对账 GitHub 最新
-Release；发现本地 `latest.json` 落后时，用 `gh` 下载该 Release 的 APK，清掉旧 artifact 并调用
-`publish-apk.sh`。**下载必须走 clash 代理**（已写在 service 的 `Environment=` 里），否则大文件
-会直连卡死。
+用户不再需要 Android 版：`build-apk.yml` 已删，不再出 APK、不再自动打 tag / bump 版本。
+随之失效的旧链路（**别再照旧文档操作**）：
 
-安装/更新本机任务：
+- `stories-apk-release.timer`（每 10 分钟对账 GitHub Release 拉 APK）：本机已于 2026-12-04
+  `systemctl --user disable --now`，**不要再 enable**；unit 文件留在仓库里只是存档
+- `scripts/watch-apk-release.sh`、`scripts/publish-apk.sh`、`deploy/systemd/user/stories-apk-release.*`、
+  后端 `public/data/app/latest.json`：Android 应用内更新的分发链路，文件保留但不再触发
+- App 内 `src/api/update.ts` 的更新检查在非 Android 平台直接返回 `unsupported-platform`
 
-```bash
-mkdir -p ~/.config/systemd/user
-cp deploy/systemd/user/stories-apk-release.{service,timer} ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now stories-apk-release.timer
-systemctl --user list-timers stories-apk-release.timer
-```
+# iOS 构建（未签名 ipa，推 main 自动）
 
-最后一步 `scripts/publish-apk.sh` 把新 APK 发布到 stories 后端（`~/stories/public/data/app/` +
-原子写 `latest.json`），App 内的更新检查（`src/api/update.ts`，打开/回前台时静默查、横幅提示
-下载安装）就能发现新版本。App 会先探测 `http://192.168.0.89:20001/login`；命中 stories 后端时
-`latest.json` 和 APK 都从内网下载，探测失败或缓存过期后回落公网。别漏掉发布这一步，否则手机端
-永远提示不出更新。
+`.github/workflows/build-ios.yml` 推 main / 推 `v*` tag / 手动 `workflow_dispatch` 触发，在 GitHub
+免费 Mac runner（公开仓库不限分钟）上 `expo prebuild -p ios` → `xcodebuild` 不签名编译，约 25–40
+分钟，产出 `stories-ios-v{version}-r{run}-unsigned.ipa`：挂 artifact `stories-ios`（90 天过期）
++ 挂到 GitHub Release `v{version}-r{run}`（永久、免登录，Windows 上浏览器直接下）。
+
+**装到真机是纯手工环节**：用户没有付费 Apple 开发者账号 → 不能 TestFlight；ipa 必须重签——
+Windows 上用 AltStore / Sidelloadly 配合用户自己的 Apple ID 重签安装（免费账号 **7 天过期要
+重签**、每台设备最多 3 个自签 app；iOS 16+ 先开「开发者模式」）。日后有付费账号再加签名 +
+altool 上传 TestFlight。
+
+iOS 侧必须守住的三条（改坏了编译能过、但 App 闪退或功能错乱）：
+
+1. `modules/share-receiver` 原生只有 Android（`platforms: ["android"]`），`ShareReceiverModule.ts`
+   里 `requireNativeModule` **必须按 `Platform.OS` 惰性**——放回模块顶层 iOS 启动即崩
+2. `src/api/update.ts` 的 `checkUpdate` 开头 `Platform.OS !== 'android'` 直接返回
+   `unsupported-platform`：latest.json 是 Android 的 versionCode，和 iOS buildNumber 硬比会误报
+3. `app.json` 的 `ios.bundleIdentifier` 必须在（prebuild 缺它直接报错）；`LSApplicationQueriesSchemes`
+   对应 Android 的 `<queries>`，别删
+
+Linux 本地可跑 `npx expo prebuild -p ios --no-install` 验证 config plugin / Info.plist（`/ios`
+已 gitignore，验完删掉即可）。
 
 # ⚠️ 深链唤起问题（点卡片打开的是浏览器而不是知乎/B站 App）
+
+> Android 已停用构建，下面是 Android 侧的历史档案（代码仍在，`openAndroidDeepLink` / `<queries>`
+> 那套别动）。iOS 走 `openIosDeepLink`（`Linking.openURL('zhihu://…')`），scheme 在 `app.json`
+> 的 `LSApplicationQueriesSchemes` 声明；iOS 上「打不开知乎」先确认真机装了知乎 App，再在
+> Safari 地址栏直接输 `zhihu://question/{qid}` 排除我们这一侧。
 
 `src/utils/zhihu-app.ts` 负责把条目 URL 转成知乎/B站 App 深链，失败回落系统浏览器。
 **这个问题前后反复出现过 6 次**，每次都是同一类坑的新变体。修过的一律不要再退化，
