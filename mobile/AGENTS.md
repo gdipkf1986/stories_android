@@ -25,6 +25,10 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before 
 - **任何会触发构建的 push（推 main、推 `v*` tag）之前，必须先向用户确认**，得到明确同意后再推。
 - 纯本地工作不受限：改代码、`tsc` 检查、本地 commit 随便做，攒到用户确认后一起推。
 - 用户明确要求「提交并推送 / 发布新版」时视为已确认，不必再问一遍。
+- ⚠️ **commit message 任何位置出现 `[skip ci]` / `[ci skip]` 都会让 GitHub 跳过这次 push 的构建**，
+  哪怕只是在正文里描述性地提到它。2026-12-04 首次 iOS 构建就这么被跳过一次（commit 正文写了
+  「bump with …」），只能再推一个 commit 补触发。这个标记只有 bot 的 bump commit 该用，写提交
+  说明时提到它请改用「skip ci 标记」之类的写法。
 
 # 版本管理（全自动，不要手动 bump）
 
